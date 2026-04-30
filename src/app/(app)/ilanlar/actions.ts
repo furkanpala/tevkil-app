@@ -269,20 +269,26 @@ export async function sendMessageAction(input: {
   // RLS gates this insert (only employer or selected applicant of the
   // job can send). We don't pre-validate role here — RLS rejection is
   // surfaced as an error below.
-  const { error } = await supabase.from("messages").insert({
-    job_id: input.jobId,
-    sender_id: user.id,
-    body: body || null,
-    file_path: input.filePath ?? null,
-    file_name: input.fileName ?? null,
-    file_mime: input.fileMime ?? null,
-  });
+  const { data, error } = await supabase
+    .from("messages")
+    .insert({
+      job_id: input.jobId,
+      sender_id: user.id,
+      body: body || null,
+      file_path: input.filePath ?? null,
+      file_name: input.fileName ?? null,
+      file_mime: input.fileMime ?? null,
+    })
+    .select(
+      "id, job_id, sender_id, body, file_path, file_name, file_mime, created_at",
+    )
+    .single();
 
-  if (error) {
-    return { error: error.message } as const;
+  if (error || !data) {
+    return { error: error?.message ?? "Mesaj gönderilemedi." } as const;
   }
 
-  return { ok: true } as const;
+  return { ok: true, message: data } as const;
 }
 
 export async function getMessageFileSignedUrlAction(

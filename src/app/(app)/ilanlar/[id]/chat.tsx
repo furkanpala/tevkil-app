@@ -70,31 +70,45 @@ export function Chat({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Realtime subscription — Supabase opens a WebSocket and pushes
-  // INSERTs for this job to all parties. Same row arrives for sender
-  // and recipient; deduped via id check below.
+  // INSERTs for this job to all parties. The realtime server applies
+  // RLS using the JWT on the WebSocket; if the JWT isn't set yet,
+  // auth.uid() is NULL and our SELECT policy drops the broadcast.
+  // We explicitly setAuth before subscribing to avoid that race.
   useEffect(() => {
     const supabase = createClient();
-    const channel = supabase
-      .channel(`messages-${jobId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `job_id=eq.${jobId}`,
-        },
-        (payload) => {
-          const next = payload.new as Message;
-          setMessages((prev) =>
-            prev.some((m) => m.id === next.id) ? prev : [...prev, next],
-          );
-        },
-      )
-      .subscribe();
+    let cancelled = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    (async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (cancelled) return;
+      if (session) supabase.realtime.setAuth(session.access_token);
+
+      channel = supabase
+        .channel(`messages-${jobId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "messages",
+            filter: `job_id=eq.${jobId}`,
+          },
+          (payload) => {
+            const next = payload.new as Message;
+            setMessages((prev) =>
+              prev.some((m) => m.id === next.id) ? prev : [...prev, next],
+            );
+          },
+        )
+        .subscribe();
+    })();
 
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      if (channel) supabase.removeChannel(channel);
     };
   }, [jobId]);
 
@@ -122,6 +136,15 @@ export function Chat({
       if ("error" in r && r.error) {
         setError(r.error);
         return;
+      }
+      // Optimistic update — append the inserted row locally so the
+      // sender sees it immediately, even if realtime hasn't connected
+      // yet. The realtime echo will be deduped by id below.
+      if ("message" in r && r.message) {
+        const m = r.message;
+        setMessages((prev) =>
+          prev.some((x) => x.id === m.id) ? prev : [...prev, m],
+        );
       }
       setText("");
     });
@@ -159,7 +182,16 @@ export function Chat({
         fileName: file.name,
         fileMime: file.type,
       });
-      if ("error" in r && r.error) setError(r.error);
+      if ("error" in r && r.error) {
+        setError(r.error);
+        return;
+      }
+      if ("message" in r && r.message) {
+        const m = r.message;
+        setMessages((prev) =>
+          prev.some((x) => x.id === m.id) ? prev : [...prev, m],
+        );
+      }
     });
   }
 
