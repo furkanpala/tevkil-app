@@ -217,6 +217,112 @@ export async function getPowerOfAttorneySignedUrlAction(
   return { url: data.signedUrl };
 }
 
+export async function cancelJobAction(jobId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Oturum bulunamadı." } as const;
+
+  const { data, error } = await supabase
+    .from("jobs")
+    .update({ status: "cancelled" })
+    .eq("id", jobId)
+    .eq("employer_id", user.id)
+    .in("status", ["open", "pending_payment", "assigned"])
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    return { error: "İlan iptal edilemedi." } as const;
+  }
+
+  revalidatePath(`/ilanlar/${jobId}`);
+  revalidatePath("/ilanlar");
+  return { ok: true } as const;
+}
+
+export async function sendMessageAction(input: {
+  jobId: string;
+  body?: string;
+  filePath?: string;
+  fileName?: string;
+  fileMime?: string;
+}) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Oturum bulunamadı." } as const;
+
+  const body = input.body?.trim();
+  if (!body && !input.filePath) {
+    return { error: "Mesaj veya dosya gerekli." } as const;
+  }
+  if (body && body.length > 4000) {
+    return { error: "Mesaj en fazla 4000 karakter olabilir." } as const;
+  }
+  if (input.filePath && !input.filePath.startsWith(`${input.jobId}/`)) {
+    return { error: "Geçersiz dosya yolu." } as const;
+  }
+
+  // RLS gates this insert (only employer or selected applicant of the
+  // job can send). We don't pre-validate role here — RLS rejection is
+  // surfaced as an error below.
+  const { error } = await supabase.from("messages").insert({
+    job_id: input.jobId,
+    sender_id: user.id,
+    body: body || null,
+    file_path: input.filePath ?? null,
+    file_name: input.fileName ?? null,
+    file_mime: input.fileMime ?? null,
+  });
+
+  if (error) {
+    return { error: error.message } as const;
+  }
+
+  return { ok: true } as const;
+}
+
+export async function getMessageFileSignedUrlAction(
+  jobId: string,
+  filePath: string,
+): Promise<{ url: string } | { error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Oturum bulunamadı." };
+
+  if (!filePath.startsWith(`${jobId}/`)) {
+    return { error: "Geçersiz dosya yolu." };
+  }
+
+  // RLS on storage.objects already gates this — but a quick pre-check
+  // against the job ensures we don't generate URLs for unrelated jobs.
+  const { data: job } = await supabase
+    .from("jobs")
+    .select("employer_id, selected_applicant_id")
+    .eq("id", jobId)
+    .maybeSingle();
+
+  if (
+    !job ||
+    (job.employer_id !== user.id &&
+      job.selected_applicant_id !== user.id)
+  ) {
+    return { error: "Bu dosyaya erişim yetkiniz yok." };
+  }
+
+  const { data, error } = await supabase.storage
+    .from("job-documents")
+    .createSignedUrl(filePath, 60 * 5);
+
+  if (error || !data) return { error: "Bağlantı oluşturulamadı." };
+  return { url: data.signedUrl };
+}
+
 export async function rejectApplicationAction(applicationId: string) {
   const supabase = await createClient();
   const {

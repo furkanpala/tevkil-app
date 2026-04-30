@@ -7,9 +7,11 @@ import {
   Banknote,
   Flame,
   Building2,
+  Navigation,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -28,6 +30,8 @@ import { ApplicantsList } from "./applicants-list";
 import { ApplyForm } from "./apply-form";
 import { ApplicationStatusCard } from "./application-status";
 import { PoASection } from "./poa-section";
+import { CancelJobButton } from "./cancel-button";
+import { Chat } from "./chat";
 
 export const metadata = { title: "İlan Detayı | Avukat Tevkil" };
 
@@ -96,6 +100,53 @@ export default async function JobDetailPage({
     job.selected_applicant_id !== null &&
     job.status !== "cancelled";
 
+  const canCancel =
+    isEmployer && ["open", "pending_payment", "assigned"].includes(job.status);
+
+  // Chat: post-acceptance, both parties can see/send messages.
+  const showChat =
+    (isEmployer || isAssignedApplicant) &&
+    job.selected_applicant_id !== null &&
+    ["pending_payment", "assigned", "completed"].includes(job.status);
+
+  const initialMessages = showChat
+    ? (
+        await supabase
+          .from("messages")
+          .select(
+            "id, job_id, sender_id, body, file_path, file_name, file_mime, created_at",
+          )
+          .eq("job_id", id)
+          .order("created_at", { ascending: true })
+      ).data ?? []
+    : [];
+
+  // Counterparty profile (only when chat is showable). For the
+  // employer the counterparty is the selected applicant; for the
+  // applicant it's the employer.
+  const counterpartyId = isEmployer
+    ? job.selected_applicant_id
+    : job.employer_id;
+  const { data: counterpartyProfile } = showChat && counterpartyId
+    ? await supabase
+        .from("users")
+        .select("id, full_name, avatar_url")
+        .eq("id", counterpartyId)
+        .maybeSingle()
+    : { data: null };
+
+  const { data: meProfile } = await supabase
+    .from("users")
+    .select("id, full_name, avatar_url")
+    .eq("id", user.id)
+    .single();
+
+  // Google Maps link: prefer the most specific text we have.
+  const directionsQuery = encodeURIComponent(
+    `${job.location}, ${job.courthouse}`,
+  );
+  const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${directionsQuery}`;
+
   return (
     <main className="mx-auto max-w-4xl w-full px-4 py-10 space-y-6">
       <div>
@@ -130,12 +181,20 @@ export default async function JobDetailPage({
               </div>
               <CardTitle className="text-2xl">{job.title}</CardTitle>
             </div>
-            <div className="text-right">
-              <div className="text-3xl font-bold flex items-center gap-1">
-                <Banknote className="h-6 w-6" />
-                {Number(job.agreed_price).toLocaleString("tr-TR")} ₺
+            <div className="flex flex-col items-end gap-2">
+              <div className="text-right">
+                <div className="text-3xl font-bold flex items-center gap-1">
+                  <Banknote className="h-6 w-6" />
+                  {Number(job.agreed_price).toLocaleString("tr-TR")} ₺
+                </div>
+                <p className="text-xs text-muted-foreground">Anlaşılan Tutar</p>
               </div>
-              <p className="text-xs text-muted-foreground">Anlaşılan Tutar</p>
+              {canCancel ? (
+                <CancelJobButton
+                  jobId={job.id}
+                  hasSelectedApplicant={!!job.selected_applicant_id}
+                />
+              ) : null}
             </div>
           </div>
         </CardHeader>
@@ -145,7 +204,19 @@ export default async function JobDetailPage({
               {job.courthouse}
             </Info>
             <Info icon={<MapPin className="h-4 w-4" />} label="Konum">
-              {job.location}
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <span>{job.location}</span>
+                <Button asChild variant="outline" size="sm" className="h-7">
+                  <a
+                    href={directionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    Yol Tarifi
+                  </a>
+                </Button>
+              </div>
             </Info>
             <Info icon={<Calendar className="h-4 w-4" />} label="Tarih">
               {dt.toLocaleString("tr-TR", {
@@ -197,6 +268,27 @@ export default async function JobDetailPage({
           jobId={job.id}
           isEmployer={isEmployer}
           hasDocument={!!job.power_of_attorney_url}
+        />
+      ) : null}
+
+      {showChat && meProfile ? (
+        <Chat
+          jobId={job.id}
+          initialMessages={initialMessages}
+          me={{
+            id: meProfile.id,
+            full_name: meProfile.full_name,
+            avatar_url: meProfile.avatar_url,
+          }}
+          counterparty={
+            counterpartyProfile
+              ? {
+                  id: counterpartyProfile.id,
+                  full_name: counterpartyProfile.full_name,
+                  avatar_url: counterpartyProfile.avatar_url,
+                }
+              : null
+          }
         />
       ) : null}
 
