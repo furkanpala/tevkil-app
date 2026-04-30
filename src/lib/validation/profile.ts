@@ -17,6 +17,11 @@ export const profileUpdateSchema = z.object({
     .max(20, "Sicil numarası çok uzun"),
   phone: signUpSchema.shape.phone,
   iban: signUpSchema.shape.iban,
+  bio: z
+    .string()
+    .max(1000, "Tanıtım yazısı en fazla 1000 karakter olabilir")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
 });
 
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;

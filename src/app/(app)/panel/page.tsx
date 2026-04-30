@@ -1,4 +1,5 @@
-import { Star } from "lucide-react";
+import Link from "next/link";
+import { Star, ExternalLink } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -11,6 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ProfileForm } from "./profile-form";
 import { VerificationCard } from "./verification-card";
+import { AvatarUpload } from "./avatar-upload";
 
 export const metadata = { title: "Panel | Avukat Tevkil" };
 
@@ -72,12 +74,28 @@ export default async function PanelPage() {
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card>
           <CardHeader>
-            <CardTitle>Profil Bilgileri</CardTitle>
-            <CardDescription>
-              Ödeme, iletişim ve baro bilgileriniz. IBAN değişikliği bir sonraki ödemenizden itibaren geçerli olur.
-            </CardDescription>
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <CardTitle>Profil Bilgileri</CardTitle>
+                <CardDescription>
+                  Profil sayfanızı görüntülemek için{" "}
+                  <Link
+                    href={`/profil/${user.id}`}
+                    className="underline inline-flex items-center gap-0.5"
+                  >
+                    profilim <ExternalLink className="h-3 w-3" />
+                  </Link>
+                  .
+                </CardDescription>
+              </div>
+            </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-6">
+            <AvatarUpload
+              userId={user.id}
+              fullName={profile.full_name}
+              avatarUrl={profile.avatar_url}
+            />
             <ProfileForm
               profile={{
                 full_name: profile.full_name,
@@ -86,6 +104,7 @@ export default async function PanelPage() {
                 phone: profile.phone,
                 iban: profile.iban,
                 role: profile.role,
+                bio: profile.bio,
               }}
             />
           </CardContent>

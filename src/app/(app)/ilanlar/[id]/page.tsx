@@ -23,9 +23,11 @@ import {
   STAJYER_ELIGIBLE_TYPES,
   type JobType,
 } from "@/lib/data/job-types";
+import { Avatar } from "@/components/ui/avatar";
 import { ApplicantsList } from "./applicants-list";
 import { ApplyForm } from "./apply-form";
 import { ApplicationStatusCard } from "./application-status";
+import { PoASection } from "./poa-section";
 
 export const metadata = { title: "İlan Detayı | Avukat Tevkil" };
 
@@ -46,8 +48,9 @@ export default async function JobDetailPage({
     .from("jobs")
     .select(
       `id, title, description, courthouse, location, job_type, scheduled_at,
-       is_urgent, agreed_price, status, employer_id, selected_applicant_id, created_at,
-       employer:users!jobs_employer_id_fkey (full_name, baro_city, rating, total_jobs_done)`,
+       is_urgent, agreed_price, status, employer_id, selected_applicant_id,
+       power_of_attorney_url, created_at,
+       employer:users!jobs_employer_id_fkey (id, full_name, avatar_url, baro_city, rating, total_jobs_done)`,
     )
     .eq("id", id)
     .maybeSingle();
@@ -66,7 +69,7 @@ export default async function JobDetailPage({
   // The viewer's own application on this job (if any).
   const { data: ownApplication } = await supabase
     .from("applications")
-    .select("id, status, message, created_at")
+    .select("id, status, message, proposed_price, created_at")
     .eq("job_id", id)
     .eq("applicant_id", user.id)
     .maybeSingle();
@@ -77,15 +80,21 @@ export default async function JobDetailPage({
         await supabase
           .from("applications")
           .select(
-            `id, status, message, created_at,
+            `id, status, message, proposed_price, created_at,
              applicant:users!applications_applicant_id_fkey (
-               id, full_name, role, baro_city, rating, total_jobs_done
+               id, full_name, avatar_url, role, baro_city, rating, total_jobs_done
              )`,
           )
           .eq("job_id", id)
           .order("created_at", { ascending: false })
       ).data
     : null;
+
+  const isAssignedApplicant = job.selected_applicant_id === user.id;
+  const showPoA =
+    (isEmployer || isAssignedApplicant) &&
+    job.selected_applicant_id !== null &&
+    job.status !== "cancelled";
 
   return (
     <main className="mx-auto max-w-4xl w-full px-4 py-10 space-y-6">
@@ -145,14 +154,34 @@ export default async function JobDetailPage({
               })}
             </Info>
             <Info icon={<></>} label="İlanı Veren">
-              {job.employer?.full_name ?? "—"} · {job.employer?.baro_city ?? ""}
-              {Number(job.employer?.rating ?? 0) > 0 ? (
-                <span className="text-muted-foreground">
-                  {" "}
-                  · ★{Number(job.employer?.rating ?? 0).toFixed(2)} ·{" "}
-                  {job.employer?.total_jobs_done ?? 0} iş
-                </span>
-              ) : null}
+              {job.employer ? (
+                <Link
+                  href={`/profil/${job.employer.id}`}
+                  className="inline-flex items-center gap-2 hover:underline"
+                >
+                  <Avatar
+                    src={job.employer.avatar_url}
+                    name={job.employer.full_name}
+                    size="sm"
+                  />
+                  <span>
+                    {job.employer.full_name}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {job.employer.baro_city}
+                    </span>
+                    {Number(job.employer.rating ?? 0) > 0 ? (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · ★{Number(job.employer.rating).toFixed(2)} ·{" "}
+                        {job.employer.total_jobs_done ?? 0} iş
+                      </span>
+                    ) : null}
+                  </span>
+                </Link>
+              ) : (
+                "—"
+              )}
             </Info>
           </div>
 
@@ -163,10 +192,19 @@ export default async function JobDetailPage({
         </CardContent>
       </Card>
 
+      {showPoA ? (
+        <PoASection
+          jobId={job.id}
+          isEmployer={isEmployer}
+          hasDocument={!!job.power_of_attorney_url}
+        />
+      ) : null}
+
       {isEmployer ? (
         <ApplicantsList
           applications={applications ?? []}
           jobStatus={job.status}
+          listedPrice={Number(job.agreed_price)}
         />
       ) : ownApplication ? (
         <ApplicationStatusCard application={ownApplication} />
@@ -175,6 +213,7 @@ export default async function JobDetailPage({
           jobId={job.id}
           jobType={job.job_type as JobType}
           jobStatus={job.status}
+          listedPrice={Number(job.agreed_price)}
           viewerRole={viewer?.role ?? "avukat"}
           viewerVerified={viewer?.verification_status === "verified"}
         />
@@ -209,12 +248,14 @@ function ApplyGate({
   jobId,
   jobType,
   jobStatus,
+  listedPrice,
   viewerRole,
   viewerVerified,
 }: {
   jobId: string;
   jobType: JobType;
   jobStatus: string;
+  listedPrice: number;
   viewerRole: "avukat" | "stajyer";
   viewerVerified: boolean;
 }) {
@@ -265,5 +306,5 @@ function ApplyGate({
     );
   }
 
-  return <ApplyForm jobId={jobId} />;
+  return <ApplyForm jobId={jobId} listedPrice={listedPrice} />;
 }

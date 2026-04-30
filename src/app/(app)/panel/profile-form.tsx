@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -27,6 +28,7 @@ type Profile = {
   phone: string;
   iban: string;
   role: "avukat" | "stajyer";
+  bio: string | null;
 };
 
 export function ProfileForm({ profile }: { profile: Profile }) {
@@ -52,6 +54,18 @@ export function ProfileForm({ profile }: { profile: Profile }) {
             value={profile.sicil_no}
           />
           <Row label="IBAN" value={profile.iban} mono />
+        </div>
+        <div>
+          <span className="text-xs uppercase tracking-wide text-muted-foreground">
+            Hakkında
+          </span>
+          <p className="text-sm mt-1 whitespace-pre-wrap">
+            {profile.bio || (
+              <span className="text-muted-foreground italic">
+                Henüz tanıtım yazısı eklemediniz.
+              </span>
+            )}
+          </p>
         </div>
         <Button
           type="button"
@@ -123,6 +137,26 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         defaultValue={profile.iban}
         error={state.fieldErrors?.iban}
       />
+
+      <div className="space-y-2">
+        <Label htmlFor="bio">Hakkında (opsiyonel)</Label>
+        <Textarea
+          id="bio"
+          name="bio"
+          rows={4}
+          maxLength={1000}
+          defaultValue={profile.bio ?? ""}
+          placeholder="Uzmanlık alanlarınız, deneyiminiz, çalıştığınız adliyeler vb."
+          aria-invalid={!!state.fieldErrors?.bio}
+        />
+        {state.fieldErrors?.bio ? (
+          <p className="text-sm text-destructive">{state.fieldErrors.bio}</p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Profil sayfanızda diğer kullanıcılara görünecek.
+          </p>
+        )}
+      </div>
 
       {state.error ? (
         <p className="text-sm text-destructive" role="alert">

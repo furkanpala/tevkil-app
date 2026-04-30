@@ -1,15 +1,17 @@
 import Link from "next/link";
-import { Scale, LayoutDashboard, ListPlus } from "lucide-react";
+import { Scale, LayoutDashboard, ListPlus, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
 import { signOutAction } from "../(auth)/actions";
-import { CourthouseToggle } from "./courthouse-toggle";
 
 export function AppHeader({
-  isOnlineAtCourthouse,
-  currentCourthouse,
+  userId,
+  fullName,
+  avatarUrl,
 }: {
-  isOnlineAtCourthouse: boolean;
-  currentCourthouse: string | null;
+  userId: string;
+  fullName: string;
+  avatarUrl: string | null;
 }) {
   return (
     <header className="border-b sticky top-0 bg-background/95 backdrop-blur z-30">
@@ -36,10 +38,17 @@ export function AppHeader({
 
         <div className="flex-1" />
 
-        <CourthouseToggle
-          isOnline={isOnlineAtCourthouse}
-          city={currentCourthouse}
-        />
+        <Link
+          href={`/profil/${userId}`}
+          className="flex items-center gap-2 rounded-full px-2 py-1 hover:bg-accent transition-colors"
+          aria-label="Profilim"
+        >
+          <Avatar src={avatarUrl} name={fullName} size="sm" />
+          <span className="hidden sm:inline text-sm font-medium max-w-[160px] truncate">
+            {fullName || "Profilim"}
+          </span>
+          <User className="h-4 w-4 sm:hidden" />
+        </Link>
 
         <form action={signOutAction}>
           <Button type="submit" variant="ghost" size="sm">

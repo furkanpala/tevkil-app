@@ -74,6 +74,7 @@ export async function applyToJobAction(
   const parsed = applyToJobSchema.safeParse({
     job_id: formData.get("job_id"),
     message: formData.get("message"),
+    proposed_price: formData.get("proposed_price") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -95,6 +96,7 @@ export async function applyToJobAction(
     job_id: parsed.data.job_id,
     applicant_id: user.id,
     message: parsed.data.message ?? null,
+    proposed_price: parsed.data.proposed_price,
   });
 
   if (error) {
@@ -152,6 +154,67 @@ export async function acceptApplicationAction(applicationId: string) {
   // root to be safe.
   revalidatePath("/ilanlar", "layout");
   return { ok: true } as const;
+}
+
+export async function setPowerOfAttorneyAction(jobId: string, path: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Oturum bulunamadı." } as const;
+
+  if (!path.startsWith(`${jobId}/`)) {
+    return { error: "Geçersiz dosya yolu." } as const;
+  }
+
+  // RLS gate: only the employer of this job can update it. The
+  // jobs_protect_locked_columns trigger allows updates to
+  // power_of_attorney_url since that column isn't in the locked set.
+  const { data, error } = await supabase
+    .from("jobs")
+    .update({ power_of_attorney_url: path })
+    .eq("id", jobId)
+    .eq("employer_id", user.id)
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    return { error: "Belge kaydedilemedi." } as const;
+  }
+
+  revalidatePath(`/ilanlar/${jobId}`);
+  return { ok: true } as const;
+}
+
+export async function getPowerOfAttorneySignedUrlAction(
+  jobId: string,
+): Promise<{ url: string } | { error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Oturum bulunamadı." };
+
+  const { data: job } = await supabase
+    .from("jobs")
+    .select("power_of_attorney_url, employer_id, selected_applicant_id")
+    .eq("id", jobId)
+    .maybeSingle();
+
+  if (!job?.power_of_attorney_url) return { error: "Belge bulunamadı." };
+  if (
+    job.employer_id !== user.id &&
+    job.selected_applicant_id !== user.id
+  ) {
+    return { error: "Bu belgeye erişim yetkiniz yok." };
+  }
+
+  const { data, error } = await supabase.storage
+    .from("job-documents")
+    .createSignedUrl(job.power_of_attorney_url, 60 * 5); // 5 min
+
+  if (error || !data) return { error: "Bağlantı oluşturulamadı." };
+  return { url: data.signedUrl };
 }
 
 export async function rejectApplicationAction(applicationId: string) {

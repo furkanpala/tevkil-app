@@ -47,15 +47,18 @@ export const applyToJobSchema = z.object({
     .max(1000, "Mesaj en fazla 1000 karakter olmalıdır")
     .optional()
     .or(z.literal("").transform(() => undefined)),
+  // Counter-offer (pazarlık). Empty string → use the listed price (null).
+  proposed_price: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() !== "" ? Number(v) : null))
+    .pipe(
+      z
+        .number({ message: "Tutar geçerli bir sayı olmalıdır" })
+        .positive("Tutar 0'dan büyük olmalıdır")
+        .max(1_000_000, "Tutar çok yüksek")
+        .nullable(),
+    ),
 });
 
 export type ApplyToJobInput = z.infer<typeof applyToJobSchema>;
-
-export const courthouseStatusSchema = z.object({
-  courthouse: z
-    .string()
-    .refine(
-      (v) => v === "" || BARO_CITY_SET.has(v),
-      "Geçerli bir şehir seçiniz",
-    ),
-});

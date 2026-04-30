@@ -46,6 +46,7 @@ export type Database = {
           id: string
           job_id: string
           message: string | null
+          proposed_price: number | null
           status: Database["public"]["Enums"]["application_status"]
           updated_at: string
         }
@@ -55,6 +56,7 @@ export type Database = {
           id?: string
           job_id: string
           message?: string | null
+          proposed_price?: number | null
           status?: Database["public"]["Enums"]["application_status"]
           updated_at?: string
         }
@@ -64,6 +66,7 @@ export type Database = {
           id?: string
           job_id?: string
           message?: string | null
+          proposed_price?: number | null
           status?: Database["public"]["Enums"]["application_status"]
           updated_at?: string
         }
@@ -95,6 +98,7 @@ export type Database = {
           is_urgent: boolean
           job_type: Database["public"]["Enums"]["job_type"]
           location: string
+          power_of_attorney_url: string | null
           scheduled_at: string
           selected_applicant_id: string | null
           status: Database["public"]["Enums"]["job_status"]
@@ -111,6 +115,7 @@ export type Database = {
           is_urgent?: boolean
           job_type: Database["public"]["Enums"]["job_type"]
           location: string
+          power_of_attorney_url?: string | null
           scheduled_at: string
           selected_applicant_id?: string | null
           status?: Database["public"]["Enums"]["job_status"]
@@ -127,6 +132,7 @@ export type Database = {
           is_urgent?: boolean
           job_type?: Database["public"]["Enums"]["job_type"]
           location?: string
+          power_of_attorney_url?: string | null
           scheduled_at?: string
           selected_applicant_id?: string | null
           status?: Database["public"]["Enums"]["job_status"]
@@ -152,7 +158,9 @@ export type Database = {
       }
       users: {
         Row: {
+          avatar_url: string | null
           baro_city: string
+          bio: string | null
           created_at: string
           current_courthouse: string | null
           full_name: string
@@ -172,7 +180,9 @@ export type Database = {
           verified_at: string | null
         }
         Insert: {
+          avatar_url?: string | null
           baro_city: string
+          bio?: string | null
           created_at?: string
           current_courthouse?: string | null
           full_name: string
@@ -192,7 +202,9 @@ export type Database = {
           verified_at?: string | null
         }
         Update: {
+          avatar_url?: string | null
           baro_city?: string
+          bio?: string | null
           created_at?: string
           current_courthouse?: string | null
           full_name?: string
@@ -221,6 +233,18 @@ export type Database = {
       accept_application: {
         Args: { p_application_id: string }
         Returns: undefined
+      }
+      user_can_access_job_documents: {
+        Args: { p_job_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      user_has_application_on_job: {
+        Args: { p_job_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      user_is_job_employer: {
+        Args: { p_job_id: string; p_user_id: string }
+        Returns: boolean
       }
     }
     Enums: {

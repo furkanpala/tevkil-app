@@ -15,15 +15,16 @@ export default async function AppLayout({
 
   const { data: profile } = await supabase
     .from("users")
-    .select("is_online_at_courthouse, current_courthouse")
+    .select("full_name, avatar_url")
     .eq("id", user.id)
     .single();
 
   return (
     <div className="min-h-svh flex flex-col">
       <AppHeader
-        isOnlineAtCourthouse={profile?.is_online_at_courthouse ?? false}
-        currentCourthouse={profile?.current_courthouse ?? null}
+        userId={user.id}
+        fullName={profile?.full_name ?? ""}
+        avatarUrl={profile?.avatar_url ?? null}
       />
       <div className="flex-1">{children}</div>
     </div>

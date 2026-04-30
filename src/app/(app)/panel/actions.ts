@@ -20,6 +20,7 @@ export async function updateProfileAction(
     sicil_no: formData.get("sicil_no"),
     phone: formData.get("phone"),
     iban: formData.get("iban"),
+    bio: formData.get("bio"),
   });
 
   if (!parsed.success) {
@@ -37,9 +38,10 @@ export async function updateProfileAction(
   } = await supabase.auth.getUser();
   if (!user) return { error: "Oturum bulunamadı." };
 
+  const { bio, ...rest } = parsed.data;
   const { error } = await supabase
     .from("users")
-    .update(parsed.data)
+    .update({ ...rest, bio: bio ?? null })
     .eq("id", user.id);
 
   if (error) {
@@ -47,6 +49,37 @@ export async function updateProfileAction(
   }
 
   revalidatePath("/panel");
+  return { ok: true };
+}
+
+export async function setAvatarAction(
+  _prev: PanelActionState,
+  formData: FormData,
+): Promise<PanelActionState> {
+  const url = String(formData.get("url") ?? "").trim();
+  if (!url) return { error: "Avatar URL eksik." };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Oturum bulunamadı." };
+
+  // Sanity check: only accept URLs from our own avatars bucket.
+  const expectedPrefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${user.id}/`;
+  if (!url.startsWith(expectedPrefix)) {
+    return { error: "Geçersiz avatar URL." };
+  }
+
+  const { error } = await supabase
+    .from("users")
+    .update({ avatar_url: url })
+    .eq("id", user.id);
+
+  if (error) return { error: "Avatar güncellenemedi." };
+
+  revalidatePath("/panel");
+  revalidatePath(`/profil/${user.id}`);
   return { ok: true };
 }
 

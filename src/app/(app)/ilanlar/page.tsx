@@ -52,9 +52,7 @@ export default async function JobsListPage({
 
   const { data: profile } = await supabase
     .from("users")
-    .select(
-      "role, verification_status, is_online_at_courthouse, current_courthouse",
-    )
+    .select("role, verification_status")
     .eq("id", user.id)
     .single();
 
@@ -77,26 +75,6 @@ export default async function JobsListPage({
   if (filters.urgent) feed = feed.eq("is_urgent", true);
 
   const { data: jobs } = await feed;
-
-  // Spotlight: urgent jobs at the user's current courthouse.
-  let spotlight: typeof jobs = null;
-  if (
-    profile?.is_online_at_courthouse &&
-    profile.current_courthouse &&
-    !filters.courthouse
-  ) {
-    const { data } = await supabase
-      .from("jobs")
-      .select(
-        "id, title, description, courthouse, location, job_type, scheduled_at, is_urgent, agreed_price, status, created_at",
-      )
-      .eq("status", "open")
-      .eq("courthouse", profile.current_courthouse)
-      .eq("is_urgent", true)
-      .order("scheduled_at", { ascending: true })
-      .limit(5);
-    spotlight = data;
-  }
 
   return (
     <main className="mx-auto max-w-6xl w-full px-4 py-10 space-y-6">
@@ -129,24 +107,8 @@ export default async function JobsListPage({
 
       <FilterBar filters={filters} />
 
-      {spotlight && spotlight.length > 0 ? (
-        <section className="space-y-3">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-emerald-600" />
-            <h2 className="text-lg font-semibold">
-              Bulunduğunuz adliyedeki acil ilanlar — {profile?.current_courthouse}
-            </h2>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {spotlight.map((j) => (
-              <JobCard key={j.id} job={j} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Tüm Açık İlanlar</h2>
+        <h2 className="text-lg font-semibold">Açık İlanlar</h2>
         {!jobs || jobs.length === 0 ? (
           <Card>
             <CardHeader>
